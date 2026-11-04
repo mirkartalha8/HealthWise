@@ -44,7 +44,9 @@ const SEED_RESOURCES = [
     readTime: '4 min read',
     summary: 'A simple guide to macronutrients, whole foods, and meal balancing for steady daily energy.',
     content: 'Prioritize a colorful plate: half vegetables and fruits, one quarter lean protein (fish, poultry, beans, or tofu), and one quarter complex whole grains. Drink at least 2.5 liters of clean water daily.',
-    tips: ['Eat protein with every meal', 'Stay hydrated before you feel thirsty', 'Avoid excessive refined sugar spikes']
+    tips: ['Eat protein with every meal', 'Stay hydrated before you feel thirsty', 'Avoid excessive refined sugar spikes'],
+    imageUrl: 'https://images.unsplash.com/photo-1490645935967-10de6ba17061?auto=format&fit=crop&w=800&q=80',
+    videoUrl: ''
   },
   {
     ResourceId: 'res_002',
@@ -52,11 +54,13 @@ const SEED_RESOURCES = [
     ResourceInfo: 'Beginner 5K Running & Cardio Plan. Step-by-step progressive interval training for stamina.',
     title: 'Beginner 5K Running & Cardio Plan',
     category: 'Fitness',
-    type: 'Guide',
-    readTime: '5 min read',
-    summary: 'A progressive interval training guide for running and cardiovascular stamina.',
+    type: 'Video',
+    readTime: '5 min watch',
+    summary: 'A progressive interval training guide for running and cardiovascular stamina with video breakdown.',
     content: 'Start with run-walk intervals: 2 minutes brisk walk followed by 1 minute comfortable jog for 20 minutes, 3 times a week. Gradually increase jogging intervals while maintaining proper posture.',
-    tips: ['Warm up dynamically for 5 minutes', 'Land midfoot under your hips', 'Rest days are when muscles adapt']
+    tips: ['Warm up dynamically for 5 minutes', 'Land midfoot under your hips', 'Rest days are when muscles adapt'],
+    imageUrl: 'https://images.unsplash.com/photo-1552674605-db6ffd4facb5?auto=format&fit=crop&w=800&q=80',
+    videoUrl: 'https://www.youtube.com/watch?v=kzd3vM5f2d0'
   },
   {
     ResourceId: 'res_003',
@@ -64,11 +68,13 @@ const SEED_RESOURCES = [
     ResourceInfo: 'Cycling for Heart Health & Joint Longevity. Low-impact cardiovascular training.',
     title: 'Cycling for Heart Health & Joint Longevity',
     category: 'Fitness',
-    type: 'Tip',
+    type: 'Article',
     readTime: '3 min read',
     summary: 'Why cycling is among the best low-impact cardio workouts for sustainable knee and joint health.',
     content: 'Cycling strengthens your quadriceps, glutes, and cardiovascular system without the heavy joint impact of pavement running. Aim for 70-90 RPM cadences with moderate resistance.',
-    tips: ['Keep cadence steady between 70-90 RPM', 'Adjust saddle height so your knee has a slight bend at bottom of stroke']
+    tips: ['Keep cadence steady between 70-90 RPM', 'Adjust saddle height so your knee has a slight bend at bottom of stroke'],
+    imageUrl: 'https://images.unsplash.com/photo-1517649763962-0c623266ddc0?auto=format&fit=crop&w=800&q=80',
+    videoUrl: ''
   },
   {
     ResourceId: 'res_004',
@@ -76,11 +82,13 @@ const SEED_RESOURCES = [
     ResourceInfo: 'Mindfulness & Sleep Hygiene for Stress Relief. Evidence-based techniques to reduce cortisol.',
     title: 'Mindfulness & Sleep Hygiene for Stress Relief',
     category: 'Mental Health',
-    type: 'Article',
-    readTime: '4 min read',
+    type: 'Video',
+    readTime: '4 min watch',
     summary: 'Evidence-based techniques to reduce cortisol, quiet nighttime anxiety, and sleep deeper.',
     content: 'Sleep is the master regulator of metabolic health and mental sharpness. Establish a screen-free wind-down window 45 minutes before sleep. Practice 4-7-8 box breathing to calm the nervous system.',
-    tips: ['Avoid blue light 45 minutes before bedtime', 'Keep bedroom temperature cool (~68°F / 20°C)', 'Write tomorrow’s priority list to unload mental worry']
+    tips: ['Avoid blue light 45 minutes before bedtime', 'Keep bedroom temperature cool (~68°F / 20°C)', 'Write tomorrow’s priority list to unload mental worry'],
+    imageUrl: 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=800&q=80',
+    videoUrl: 'https://www.youtube.com/watch?v=inpok4MKVLM'
   }
 ];
 
@@ -517,7 +525,8 @@ app.post('/register', async (req, res) => {
 
 // User Login
 app.post('/login', async (req, res) => {
-  const { username, password } = req.body;
+  const username = req.body.username || req.body.identifier;
+  const password = req.body.password;
 
   if (!username || !password) {
     return res.status(400).json({ success: false, message: 'Username/Email and password are required.' });
@@ -957,6 +966,82 @@ app.get('/api/resources', authenticateToken, async (req, res) => {
   }
 });
 
+// Admin Add / Upload Resource (supports Image and Video)
+app.post('/api/admin/resources', authenticateToken, requireAdmin, async (req, res) => {
+  const { title, category, type, readTime, summary, content, tips, imageUrl, videoUrl } = req.body;
+
+  if (!title || (!content && !videoUrl)) {
+    return res.status(400).json({ success: false, message: 'Resource title and content/video are required.' });
+  }
+
+  try {
+    const db = getDB();
+    const rid = 'res_' + Date.now();
+    const formattedTips = Array.isArray(tips)
+      ? tips.map(t => t.trim()).filter(Boolean)
+      : typeof tips === 'string'
+      ? tips.split('\n').map(t => t.trim()).filter(Boolean)
+      : [];
+
+    const newResource = {
+      ResourceId: rid,
+      ResourceType: category || 'Nutrition',
+      ResourceInfo: summary ? summary.trim() : title.trim(),
+      title: title.trim(),
+      category: category || 'Nutrition',
+      type: type || (videoUrl ? 'Video' : 'Article'),
+      readTime: readTime ? readTime.trim() : (videoUrl ? '5 min watch' : '4 min read'),
+      summary: summary ? summary.trim() : ((content || '').slice(0, 120) + '...'),
+      content: (content || '').trim(),
+      tips: formattedTips.length > 0 ? formattedTips : ['Stay consistent with your healthy habits'],
+      imageUrl: imageUrl ? imageUrl.trim() : '',
+      videoUrl: videoUrl ? videoUrl.trim() : '',
+      uploadedBy: req.user.username,
+      createdAt: new Date()
+    };
+
+    if (db) {
+      const result = await db.collection('Resources').insertOne(newResource);
+      return res.status(201).json({
+        success: true,
+        message: 'Resource published successfully!',
+        resource: { ...newResource, id: result.insertedId.toString() }
+      });
+    } else {
+      const localDoc = { ...newResource, id: rid, _id: rid };
+      localResources.unshift(localDoc);
+      return res.status(201).json({
+        success: true,
+        message: 'Resource published successfully!',
+        resource: localDoc
+      });
+    }
+  } catch (err) {
+    console.error('Upload resource error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to upload resource.' });
+  }
+});
+
+// Admin Remove / Delete Resource
+app.delete('/api/admin/resources/:id', authenticateToken, requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const db = getDB();
+    if (db) {
+      const q = ObjectId.isValid(id) && id.length === 24
+        ? { $or: [{ _id: new ObjectId(id) }, { ResourceId: id }] }
+        : { ResourceId: id };
+      await db.collection('Resources').deleteOne(q);
+    } else {
+      localResources = localResources.filter(r => r.ResourceId !== id && r.id !== id && r._id !== id);
+    }
+    return res.status(200).json({ success: true, message: 'Resource removed successfully.' });
+  } catch (err) {
+    console.error('Delete resource error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to delete resource.' });
+  }
+});
+
 // ==========================================
 // 9. SOCIAL COMMUNITY (SocialCommunity Collection)
 // ==========================================
@@ -1239,6 +1324,7 @@ app.get('/api/admin/stats', authenticateToken, requireAdmin, async (req, res) =>
     let totalGoals = 0;
     let totalActivities = 0;
     let totalPosts = 0;
+    let totalResources = 0;
 
     if (db) {
       const allUsers = await db.collection('Users').find({}).toArray();
@@ -1248,6 +1334,7 @@ app.get('/api/admin/stats', authenticateToken, requireAdmin, async (req, res) =>
       totalGoals = await db.collection('GoalsSetting').countDocuments();
       totalActivities = await db.collection('FitnessTracker').countDocuments();
       totalPosts = await db.collection('SocialCommunity').countDocuments();
+      totalResources = await db.collection('Resources').countDocuments();
     } else {
       totalUsers = localUsers.length;
       totalAdmins = localUsers.filter(u => u.role === 'admin').length;
@@ -1255,6 +1342,7 @@ app.get('/api/admin/stats', authenticateToken, requireAdmin, async (req, res) =>
       totalGoals = localGoalsSetting.length;
       totalActivities = localFitnessTracker.length;
       totalPosts = localSocialCommunity.length;
+      totalResources = localResources.length;
     }
 
     return res.status(200).json({
@@ -1265,7 +1353,8 @@ app.get('/api/admin/stats', authenticateToken, requireAdmin, async (req, res) =>
         totalMembers,
         totalGoals,
         totalActivities,
-        totalPosts
+        totalPosts,
+        totalResources
       }
     });
   } catch (err) {

@@ -24,16 +24,18 @@ HealthWise is a full-stack personal wellness and health management platform buil
    - Tracks duration, distance, calories burned, date, and personal exercise notes.
 
 5. **Curated Health Resources**:
-   - Knowledge base containing expert guides, articles, and actionable tips across **Nutrition**, **Fitness**, and **Mental Health** (`ResourceId`, `ResourceType`, `ResourceInfo`).
-   - Instant category filtering and modal reader view.
+   - Knowledge base containing expert guides, articles, workout videos, and actionable tips across **Nutrition**, **Fitness**, and **Mental Health** (`ResourceId`, `ResourceType`, `ResourceInfo`).
+   - Rich media support: responsive video players (YouTube, Vimeo, MP4) and high-resolution thumbnail images.
+   - Category filtering, card previews, and immersive modal reader view.
 
 6. **Social Wellness Community**:
    - Social feed enabling members to share fitness wins, discuss routines, and motivate peers (`SocialComunityId`, `SocialComunityInfo`).
    - Activity tags, interactive cheers/likes, and community commentary.
 
 7. **Administrator Console**:
-   - Comprehensive administrative dashboard with live platform metrics (Total Users, Goals, Logged Activities, Community Posts).
-   - User directory management: search, inspect, update member roles/details, or remove inactive accounts.
+   - Comprehensive administrative dashboard with live platform metrics (Total Users, Goals, Logged Activities, Health Resources, Community Posts).
+   - User directory management: search, inspect, update member profile details, or remove accounts.
+   - Resource management tab: add new articles and videos directly via the web UI without editing code, live image and video previewing, and one-click resource deletion.
 
 ---
 

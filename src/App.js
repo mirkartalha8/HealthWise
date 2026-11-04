@@ -1311,7 +1311,45 @@ function FitnessTracker({ token }) {
 // ==========================================
 // 8. RESOURCES COMPONENT
 // ==========================================
-function HealthResources({ token }) {
+function VideoPlayer({ url }) {
+  if (!url) return null;
+  const ytMatch = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  if (ytMatch) {
+    return (
+      <div className="video-responsive">
+        <iframe
+          src={`https://www.youtube.com/embed/${ytMatch[1]}`}
+          title="Resource Video"
+          frameBorder="0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+        />
+      </div>
+    );
+  }
+  const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?([0-9]+)/);
+  if (vimeoMatch) {
+    return (
+      <div className="video-responsive">
+        <iframe
+          src={`https://player.vimeo.com/video/${vimeoMatch[1]}`}
+          title="Resource Video"
+          frameBorder="0"
+          allowFullScreen
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="video-responsive">
+      <video controls src={url} style={{ width: "100%", height: "100%", objectFit: "contain" }}>
+        Your browser does not support HTML5 video.
+      </video>
+    </div>
+  );
+}
+
+function HealthResources({ token, user }) {
   const [resources, setResources] = useState([]);
   const [category, setCategory] = useState("All");
   const [loading, setLoading] = useState(true);
@@ -1343,6 +1381,11 @@ function HealthResources({ token }) {
           <h2>Health & Wellness Resources</h2>
           <p>Articles, guides, and tips on Nutrition, Fitness, and Mental Health</p>
         </div>
+        {user?.role === "admin" && (
+          <Link to="/admin/dashboard" state={{ tab: "resources" }} className="btn-action-primary">
+            + Manage Resources
+          </Link>
+        )}
       </div>
 
       {/* Category Filter Pills */}
@@ -1364,16 +1407,27 @@ function HealthResources({ token }) {
         <div className="cards-grid">
           {resources.map((r) => (
             <div key={r.id} className="resource-card">
+              {r.imageUrl && (
+                <div className="res-card-media">
+                  <img src={r.imageUrl} alt={r.title} />
+                  {r.videoUrl && <span className="res-video-overlay">▶ Video</span>}
+                </div>
+              )}
               <div className="res-card-top">
-                <span className={`res-cat-tag cat-${r.category.toLowerCase().replace(/\s+/g, "")}`}>
-                  {r.category}
-                </span>
+                <div>
+                  <span className={`res-cat-tag cat-${(r.category || "").toLowerCase().replace(/\s+/g, "")}`}>
+                    {r.category}
+                  </span>
+                  {r.videoUrl && !r.imageUrl && (
+                    <span className="res-video-tag">▶ Video Guide</span>
+                  )}
+                </div>
                 <span className="res-read-time">{r.readTime || "3 min read"}</span>
               </div>
               <h4>{r.title}</h4>
               <p className="res-summary">{r.summary}</p>
               <button className="btn-read-more" onClick={() => setSelectedRes(r)}>
-                Read Guide & Tips →
+                {r.videoUrl ? "Watch Video & Read Guide →" : "Read Guide & Tips →"}
               </button>
             </div>
           ))}
@@ -1383,7 +1437,7 @@ function HealthResources({ token }) {
       {/* Reader Modal */}
       {selectedRes && (
         <div className="modal-overlay">
-          <div className="modal-box">
+          <div className="modal-box" style={{ maxWidth: "680px" }}>
             <div className="modal-header">
               <div>
                 <span className="pill pill-user">{selectedRes.category}</span>
@@ -1392,7 +1446,28 @@ function HealthResources({ token }) {
               <button className="btn-close" onClick={() => setSelectedRes(null)}>×</button>
             </div>
             <div className="res-modal-body">
+              {/* Video Player */}
+              {selectedRes.videoUrl && (
+                <div className="res-modal-media">
+                  <VideoPlayer url={selectedRes.videoUrl} />
+                </div>
+              )}
+
+              {/* Main Image */}
+              {selectedRes.imageUrl && !selectedRes.videoUrl && (
+                <div className="res-modal-media">
+                  <img src={selectedRes.imageUrl} alt={selectedRes.title} className="res-modal-img" />
+                </div>
+              )}
+
+              {selectedRes.imageUrl && selectedRes.videoUrl && (
+                <div className="res-modal-media" style={{ marginBottom: "12px" }}>
+                  <img src={selectedRes.imageUrl} alt={selectedRes.title} className="res-modal-img" style={{ maxHeight: "180px" }} />
+                </div>
+              )}
+
               <p className="res-full-content">{selectedRes.content}</p>
+
               {selectedRes.tips && selectedRes.tips.length > 0 && (
                 <div className="res-tips-box">
                   <h4>Key Takeaways & Actionable Tips:</h4>
@@ -1620,21 +1695,40 @@ function SocialCommunity({ token, user }) {
 // 10. ADMIN DASHBOARD
 // ==========================================
 function AdminDashboard({ token, onLogout }) {
+  const location = useLocation();
+  const [adminTab, setAdminTab] = useState(location.state?.tab || "users");
   const [users, setUsers] = useState([]);
-  const [stats, setStats] = useState({ totalUsers: 0, totalAdmins: 0, totalMembers: 0, totalGoals: 0, totalActivities: 0, totalPosts: 0 });
+  const [resources, setResources] = useState([]);
+  const [stats, setStats] = useState({ totalUsers: 0, totalAdmins: 0, totalMembers: 0, totalGoals: 0, totalActivities: 0, totalPosts: 0, totalResources: 0 });
   const [search, setSearch] = useState("");
   const [editingUser, setEditingUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState("");
   const [errMsg, setErrMsg] = useState("");
 
+  // Resource Management States
+  const [showAddRes, setShowAddRes] = useState(false);
+  const [previewRes, setPreviewRes] = useState(null);
+  const [resForm, setResForm] = useState({
+    title: "",
+    category: "Nutrition",
+    type: "Article",
+    readTime: "4 min read",
+    imageUrl: "",
+    videoUrl: "",
+    summary: "",
+    content: "",
+    tips: ""
+  });
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setErrMsg("");
     try {
-      const [uRes, sRes] = await Promise.all([
+      const [uRes, sRes, rRes] = await Promise.all([
         fetch(`${API_BASE}/api/admin/users`, { headers: { Authorization: `Bearer ${token}` } }),
-        fetch(`${API_BASE}/api/admin/stats`, { headers: { Authorization: `Bearer ${token}` } })
+        fetch(`${API_BASE}/api/admin/stats`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_BASE}/api/resources?category=All`, { headers: { Authorization: `Bearer ${token}` } })
       ]);
 
       if (!uRes.ok || !sRes.ok) {
@@ -1644,10 +1738,12 @@ function AdminDashboard({ token, onLogout }) {
 
       const uData = await uRes.json();
       const sData = await sRes.json();
+      const rData = await rRes.json().catch(() => ({ resources: [] }));
       setUsers(uData.users || []);
       setStats(sData.stats || {});
+      setResources(rData.resources || []);
     } catch (err) {
-      setErrMsg("Unable to load user records.");
+      setErrMsg("Unable to load platform records.");
     } finally {
       setLoading(false);
     }
@@ -1706,6 +1802,66 @@ function AdminDashboard({ token, onLogout }) {
     }
   };
 
+  const handleAddResource = async (e) => {
+    e.preventDefault();
+    setMsg("");
+    setErrMsg("");
+
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/resources`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(resForm)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrMsg(data.message || "Failed to publish resource.");
+      } else {
+        setMsg(`Resource "${resForm.title}" published successfully!`);
+        setShowAddRes(false);
+        setResForm({
+          title: "",
+          category: "Nutrition",
+          type: "Article",
+          readTime: "4 min read",
+          imageUrl: "",
+          videoUrl: "",
+          summary: "",
+          content: "",
+          tips: ""
+        });
+        loadData();
+      }
+    } catch (err) {
+      setErrMsg("Server error creating resource.");
+    }
+  };
+
+  const handleDeleteResource = async (id, title) => {
+    if (!window.confirm(`Are you sure you want to remove resource "${title}"?`)) return;
+    setMsg("");
+    setErrMsg("");
+
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/resources/${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrMsg(data.message || "Failed to remove resource.");
+      } else {
+        setMsg(`Resource "${title}" removed successfully.`);
+        loadData();
+      }
+    } catch (err) {
+      setErrMsg("Server error deleting resource.");
+    }
+  };
+
   const filtered = users.filter((u) => {
     const q = search.toLowerCase();
     return (
@@ -1742,82 +1898,333 @@ function AdminDashboard({ token, onLogout }) {
           <span className="metric-val">{stats.totalActivities || 0}</span>
         </div>
         <div className="metric-card">
-          <span className="metric-title">Community Posts</span>
-          <span className="metric-val">{stats.totalPosts || 0}</span>
+          <span className="metric-title">Health Resources</span>
+          <span className="metric-val text-accent">{stats.totalResources || resources.length}</span>
         </div>
       </div>
 
-      {/* User Search Filter */}
-      <div className="search-bar">
-        <input
-          type="text"
-          placeholder="Search by username, full name, or email..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+      {/* Admin Tab Switcher */}
+      <div className="admin-tabs">
+        <button
+          className={`admin-tab-btn ${adminTab === "users" ? "active" : ""}`}
+          onClick={() => setAdminTab("users")}
+        >
+          User Accounts ({users.length})
+        </button>
+        <button
+          className={`admin-tab-btn ${adminTab === "resources" ? "active" : ""}`}
+          onClick={() => setAdminTab("resources")}
+        >
+          Health Resources ({resources.length})
+        </button>
       </div>
 
-      {loading ? (
-        <div className="loading-state">Loading user records...</div>
-      ) : (
-        <div className="table-responsive">
-          <table className="custom-table">
-            <thead>
-              <tr>
-                <th>Username</th>
-                <th>Full Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Age</th>
-                <th>Height / Weight</th>
-                <th>Goal</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan="8" style={{ textAlign: "center", padding: "24px" }}>
-                    No matching users found.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((u) => (
-                  <tr key={u.id}>
-                    <td><strong>{u.username}</strong></td>
-                    <td>{u.fullName || "-"}</td>
-                    <td>{u.email}</td>
-                    <td>
-                      <span className={`role-tag ${u.role === "admin" ? "tag-admin" : "tag-user"}`}>
-                        {u.role}
-                      </span>
-                    </td>
-                    <td>{u.age || "-"}</td>
-                    <td>{u.height || "-"} / {u.weight || "-"}</td>
-                    <td className="goal-col">{u.fitnessGoal || "-"}</td>
-                    <td>
-                      <div className="table-actions">
-                        <button
-                          className="btn-tbl btn-tbl-edit"
-                          onClick={() => setEditingUser({ ...u })}
-                        >
-                          Edit
-                        </button>
-                        {u.role !== "admin" && (
-                          <button
-                            className="btn-tbl btn-tbl-delete"
-                            onClick={() => handleDelete(u.id, u.username)}
-                          >
-                            Delete
-                          </button>
-                        )}
+      {/* TAB 1: USERS */}
+      {adminTab === "users" && (
+        <div>
+          <div className="search-bar">
+            <input
+              type="text"
+              placeholder="Search by username, full name, or email..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          {loading ? (
+            <div className="loading-state">Loading user records...</div>
+          ) : (
+            <div className="table-responsive">
+              <table className="custom-table">
+                <thead>
+                  <tr>
+                    <th>Username</th>
+                    <th>Full Name</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Age</th>
+                    <th>Height / Weight</th>
+                    <th>Goal</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.length === 0 ? (
+                    <tr>
+                      <td colSpan="8" style={{ textAlign: "center", padding: "24px" }}>
+                        No matching users found.
+                      </td>
+                    </tr>
+                  ) : (
+                    filtered.map((u) => (
+                      <tr key={u.id}>
+                        <td><strong>{u.username}</strong></td>
+                        <td>{u.fullName || "-"}</td>
+                        <td>{u.email}</td>
+                        <td>
+                          <span className={`role-tag ${u.role === "admin" ? "tag-admin" : "tag-user"}`}>
+                            {u.role}
+                          </span>
+                        </td>
+                        <td>{u.age || "-"}</td>
+                        <td>{u.height || "-"} / {u.weight || "-"}</td>
+                        <td className="goal-col">{u.fitnessGoal || "-"}</td>
+                        <td>
+                          <div className="table-actions">
+                            <button
+                              className="btn-tbl btn-tbl-edit"
+                              onClick={() => setEditingUser({ ...u })}
+                            >
+                              Edit
+                            </button>
+                            {u.role !== "admin" && (
+                              <button
+                                className="btn-tbl btn-tbl-delete"
+                                onClick={() => handleDelete(u.id, u.username)}
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: HEALTH RESOURCES WITH ADD & REMOVE BUTTONS (IMAGE & VIDEO) */}
+      {adminTab === "resources" && (
+        <div>
+          <div className="admin-tab-header">
+            <div>
+              <h3>Health & Wellness Resources</h3>
+              <p style={{ margin: "2px 0 0 0", color: "#64748b", fontSize: "0.85rem" }}>
+                Add, manage, or remove articles, workout videos, and health guides directly on the platform.
+              </p>
+            </div>
+            <button
+              className="btn-action-primary"
+              onClick={() => setShowAddRes(!showAddRes)}
+            >
+              {showAddRes ? "Close Form" : "+ Add Resource"}
+            </button>
+          </div>
+
+          {/* Add Resource Form Modal / Panel */}
+          {showAddRes && (
+            <div className="details-panel edit-panel" style={{ marginBottom: "22px" }}>
+              <h3>+ Add New Health Resource</h3>
+              <p style={{ color: "#64748b", fontSize: "0.85rem", marginTop: "-6px", marginBottom: "14px" }}>
+                Include images and video embeds (YouTube / Vimeo / direct video) to enhance user learning.
+              </p>
+              <form onSubmit={handleAddResource}>
+                <div className="form-row">
+                  <div className="input-group">
+                    <label>Resource Title *</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 15-Minute Daily Core Workout"
+                      value={resForm.title}
+                      onChange={(e) => setResForm({ ...resForm, title: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="input-group">
+                    <label>Category</label>
+                    <select
+                      value={resForm.category}
+                      onChange={(e) => setResForm({ ...resForm, category: e.target.value })}
+                    >
+                      <option value="Nutrition">Nutrition</option>
+                      <option value="Fitness">Fitness</option>
+                      <option value="Mental Health">Mental Health</option>
+                      <option value="General Health">General Health</option>
+                    </select>
+                  </div>
+                  <div className="input-group">
+                    <label>Resource Type</label>
+                    <select
+                      value={resForm.type}
+                      onChange={(e) => setResForm({ ...resForm, type: e.target.value })}
+                    >
+                      <option value="Article">Article</option>
+                      <option value="Video">Video</option>
+                      <option value="Guide">Guide</option>
+                      <option value="Tip">Tip</option>
+                    </select>
+                  </div>
+                  <div className="input-group">
+                    <label>Read / Watch Time</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 5 min read or 8 min video"
+                      value={resForm.readTime}
+                      onChange={(e) => setResForm({ ...resForm, readTime: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="input-group">
+                    <label>Image URL (Optional)</label>
+                    <input
+                      type="url"
+                      placeholder="e.g. https://images.unsplash.com/photo-..."
+                      value={resForm.imageUrl}
+                      onChange={(e) => setResForm({ ...resForm, imageUrl: e.target.value })}
+                    />
+                    {resForm.imageUrl && (
+                      <div className="media-preview-box">
+                        <span style={{ fontSize: "0.75rem", color: "#64748b", display: "block", marginBottom: "4px" }}>Image Preview:</span>
+                        <img
+                          src={resForm.imageUrl}
+                          alt="Preview"
+                          style={{ maxHeight: "120px", borderRadius: "6px", maxWidth: "100%", objectFit: "cover" }}
+                          onError={(e) => { e.target.style.display = "none"; }}
+                        />
                       </div>
+                    )}
+                  </div>
+
+                  <div className="input-group">
+                    <label>Video URL (YouTube / Vimeo / MP4)</label>
+                    <input
+                      type="url"
+                      placeholder="e.g. https://www.youtube.com/watch?v=..."
+                      value={resForm.videoUrl}
+                      onChange={(e) => setResForm({ ...resForm, videoUrl: e.target.value })}
+                    />
+                    {resForm.videoUrl && (
+                      <div className="media-preview-box" style={{ maxWidth: "260px" }}>
+                        <span style={{ fontSize: "0.75rem", color: "#64748b", display: "block", marginBottom: "4px" }}>Video Preview:</span>
+                        <VideoPlayer url={resForm.videoUrl} />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="input-group">
+                  <label>Short Summary</label>
+                  <input
+                    type="text"
+                    placeholder="Brief 1-2 sentence overview shown on the card"
+                    value={resForm.summary}
+                    onChange={(e) => setResForm({ ...resForm, summary: e.target.value })}
+                  />
+                </div>
+
+                <div className="input-group">
+                  <label>Full Content / Description *</label>
+                  <textarea
+                    rows="4"
+                    placeholder="Provide full article text, workout details, or video breakdown..."
+                    value={resForm.content}
+                    onChange={(e) => setResForm({ ...resForm, content: e.target.value })}
+                    required={!resForm.videoUrl}
+                  />
+                </div>
+
+                <div className="input-group">
+                  <label>Actionable Takeaways / Tips (one per line)</label>
+                  <textarea
+                    rows="3"
+                    placeholder="Keep core engaged&#10;Drink 500ml water after exercise&#10;Rest 30 seconds between sets"
+                    value={resForm.tips}
+                    onChange={(e) => setResForm({ ...resForm, tips: e.target.value })}
+                  />
+                </div>
+
+                <div className="btn-group">
+                  <button type="submit" className="btn-action-primary">
+                    Publish Resource
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={() => setShowAddRes(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* Resources Table with Add/Remove button */}
+          <div className="table-responsive">
+            <table className="custom-table">
+              <thead>
+                <tr>
+                  <th>Media</th>
+                  <th>Title</th>
+                  <th>Category</th>
+                  <th>Type</th>
+                  <th>Read/Watch Time</th>
+                  <th>Media Included</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {resources.length === 0 ? (
+                  <tr>
+                    <td colSpan="7" style={{ textAlign: "center", padding: "24px" }}>
+                      No resources available. Click "+ Add Resource" above to add one.
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  resources.map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        {r.imageUrl ? (
+                          <img src={r.imageUrl} alt={r.title} className="table-thumb" />
+                        ) : r.videoUrl ? (
+                          <span className="media-badge media-badge-video">▶ Video</span>
+                        ) : (
+                          <span className="media-badge media-badge-text">📄 Text</span>
+                        )}
+                      </td>
+                      <td><strong>{r.title}</strong></td>
+                      <td>
+                        <span className={`res-cat-tag cat-${(r.category || "").toLowerCase().replace(/\s+/g, "")}`}>
+                          {r.category}
+                        </span>
+                      </td>
+                      <td>{r.type}</td>
+                      <td>{r.readTime || "-"}</td>
+                      <td>
+                        {r.videoUrl && r.imageUrl ? (
+                          <span className="media-badge media-badge-video">Video + Image</span>
+                        ) : r.videoUrl ? (
+                          <span className="media-badge media-badge-video">Video</span>
+                        ) : r.imageUrl ? (
+                          <span className="media-badge media-badge-img">Image</span>
+                        ) : (
+                          <span className="media-badge media-badge-text">Text</span>
+                        )}
+                      </td>
+                      <td>
+                        <div className="table-actions">
+                          <button
+                            className="btn-tbl btn-tbl-edit"
+                            onClick={() => setPreviewRes(r)}
+                          >
+                            Preview
+                          </button>
+                          <button
+                            className="btn-tbl btn-tbl-delete"
+                            onClick={() => handleDeleteResource(r.id, r.title)}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -1934,6 +2341,60 @@ function AdminDashboard({ token, onLogout }) {
           </div>
         </div>
       )}
+
+      {/* Preview Resource Modal with Image & Video */}
+      {previewRes && (
+        <div className="modal-overlay">
+          <div className="modal-box" style={{ maxWidth: "680px" }}>
+            <div className="modal-header">
+              <div>
+                <span className="pill pill-user">{previewRes.category}</span>
+                <h3 style={{ marginTop: "6px" }}>{previewRes.title}</h3>
+              </div>
+              <button className="btn-close" onClick={() => setPreviewRes(null)}>×</button>
+            </div>
+            <div className="res-modal-body">
+              {/* Video Player */}
+              {previewRes.videoUrl && (
+                <div className="res-modal-media">
+                  <VideoPlayer url={previewRes.videoUrl} />
+                </div>
+              )}
+
+              {/* Main Image */}
+              {previewRes.imageUrl && !previewRes.videoUrl && (
+                <div className="res-modal-media">
+                  <img src={previewRes.imageUrl} alt={previewRes.title} className="res-modal-img" />
+                </div>
+              )}
+
+              {previewRes.imageUrl && previewRes.videoUrl && (
+                <div className="res-modal-media" style={{ marginBottom: "12px" }}>
+                  <img src={previewRes.imageUrl} alt={previewRes.title} className="res-modal-img" style={{ maxHeight: "180px" }} />
+                </div>
+              )}
+
+              <p className="res-full-content">{previewRes.content}</p>
+
+              {previewRes.tips && previewRes.tips.length > 0 && (
+                <div className="res-tips-box">
+                  <h4>Key Takeaways & Actionable Tips:</h4>
+                  <ul>
+                    {previewRes.tips.map((t, idx) => (
+                      <li key={idx}>{t}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+            <div className="btn-group">
+              <button className="btn-action-primary" onClick={() => setPreviewRes(null)}>
+                Close Preview
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -2037,7 +2498,7 @@ function App() {
             path="/resources"
             element={
               token ? (
-                <HealthResources token={token} />
+                <HealthResources token={token} user={user} />
               ) : (
                 <Navigate to="/login" replace />
               )
