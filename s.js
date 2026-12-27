@@ -1382,6 +1382,11 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// Always return JSON for unknown /api routes
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, message: 'API endpoint not found.' });
+});
+
 // Serve built React app in production (single-service deployment)
 const buildDir = path.join(__dirname, 'build');
 if (fs.existsSync(buildDir)) {

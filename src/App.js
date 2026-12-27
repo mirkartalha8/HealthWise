@@ -8,6 +8,16 @@ const API_BASE =
     ? "http://localhost:3001"
     : "");
 
+async function parseJsonResponse(res) {
+  const contentType = res.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) {
+    throw new Error(
+      `API at ${API_BASE || window.location.origin} returned HTML instead of JSON. Start the backend with "npm run server" (node s.js) or set REACT_APP_API_URL to your backend URL.`
+    );
+  }
+  return res.json();
+}
+
 // ==========================================
 // 1. NAVBAR COMPONENT
 // ==========================================
@@ -1744,9 +1754,9 @@ function AdminDashboard({ token, onLogout }) {
         throw new Error(errBody.message || "Unable to load platform records.");
       }
 
-      const uData = await uRes.json();
-      const sData = await sRes.json();
-      const rData = await rRes.json().catch(() => ({ resources: [] }));
+      const uData = await parseJsonResponse(uRes);
+      const sData = await parseJsonResponse(sRes);
+      const rData = await parseJsonResponse(rRes).catch(() => ({ resources: [] }));
       setUsers(uData.users || []);
       setStats(sData.stats || {});
       setResources(rData.resources || []);
