@@ -2,6 +2,7 @@ require('dotenv').config({ quiet: true });
 const express = require('express');
 const cors = require('cors');
 const { MongoClient, ObjectId } = require('mongodb');
+const dns = require('dns');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
@@ -22,6 +23,12 @@ app.use(express.json());
 // ==========================================
 // 2. DATABASE STORAGE & SCHEMAS
 // ==========================================
+if (
+  MONGO_URL.startsWith('mongodb+srv://') &&
+  dns.getServers().every(s => s === '127.0.0.1' || s === '::1')
+) {
+  dns.setServers(['8.8.8.8', '1.1.1.1']);
+}
 const client = new MongoClient(MONGO_URL);
 let isMongoConnected = false;
 
