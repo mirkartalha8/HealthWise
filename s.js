@@ -1,4 +1,6 @@
 require('dotenv').config({ quiet: true });
+const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 const { MongoClient, ObjectId } = require('mongodb');
@@ -1371,8 +1373,27 @@ app.get('/api/admin/stats', authenticateToken, requireAdmin, async (req, res) =>
 });
 
 // ==========================================
-// 11. SERVER INITIALIZATION
+// 11. HEALTH CHECK, STATIC BUILD & SERVER INITIALIZATION
 // ==========================================
+app.get('/api/health', (req, res) => {
+  res.status(200).json({
+    success: true,
+    database: isMongoConnected ? 'mongodb' : 'in-memory'
+  });
+});
+
+// Serve built React app in production (single-service deployment)
+const buildDir = path.join(__dirname, 'build');
+if (fs.existsSync(buildDir)) {
+  app.use(express.static(buildDir));
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && !req.path.startsWith('/api')) {
+      return res.sendFile(path.join(buildDir, 'index.html'));
+    }
+    return next();
+  });
+}
+
 const server = app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });

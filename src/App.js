@@ -2,7 +2,11 @@ import React, { useState, useEffect, useCallback } from "react";
 import { Routes, Route, Link, useNavigate, Navigate, useLocation } from "react-router-dom";
 import "./App.css";
 
-const API_BASE = "http://localhost:3001";
+const API_BASE =
+  process.env.REACT_APP_API_URL ||
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
+    ? "http://localhost:3001"
+    : "");
 
 // ==========================================
 // 1. NAVBAR COMPONENT
@@ -1732,8 +1736,12 @@ function AdminDashboard({ token, onLogout }) {
       ]);
 
       if (!uRes.ok || !sRes.ok) {
-        if (uRes.status === 401 || uRes.status === 403) onLogout();
-        throw new Error("Unauthorized or server error");
+        if (uRes.status === 401 || uRes.status === 403 || sRes.status === 401 || sRes.status === 403) {
+          onLogout();
+          throw new Error("Your session expired. Please log in again.");
+        }
+        const errBody = await (uRes.ok ? sRes : uRes).json().catch(() => ({}));
+        throw new Error(errBody.message || "Unable to load platform records.");
       }
 
       const uData = await uRes.json();
@@ -1743,7 +1751,11 @@ function AdminDashboard({ token, onLogout }) {
       setStats(sData.stats || {});
       setResources(rData.resources || []);
     } catch (err) {
-      setErrMsg("Unable to load platform records.");
+      setErrMsg(
+        err.message === "Failed to fetch"
+          ? "Cannot reach backend server. Ensure the server is running and API URL is configured."
+          : err.message || "Unable to load platform records."
+      );
     } finally {
       setLoading(false);
     }
@@ -2416,12 +2428,12 @@ function App() {
     localStorage.setItem("healthwise_user", JSON.stringify(newUserObj));
   };
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     setToken("");
     setUser(null);
     localStorage.removeItem("healthwise_token");
     localStorage.removeItem("healthwise_user");
-  };
+  }, []);
 
   const isAdmin = user?.role === "admin";
 
